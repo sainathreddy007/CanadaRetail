@@ -1,0 +1,17 @@
+{
+	"name": "Test",
+	"properties": {
+		"content": {
+			"query": "SELECT TOP 10 * FROM dbo.DimProductCategory;\n\nSELECT TOP 10 * FROM dbo.DimCustomer;\n\nSELECT TOP 10 * FROM dbo.DimProduct;\n\nSELECT TOP 10 * FROM dbo.FactSales;\n\nSELECT TOP 10 * FROM dbo.FactSalesDetail;\n\nSELECT TOP 10 * FROM dbo.FactAPIActivity;\n\nSELECT 'DimProductCategory' AS ViewName, COUNT(*) AS TotalRows FROM dbo.DimProductCategory\nUNION ALL\nSELECT 'DimCustomer',     COUNT(*) FROM dbo.DimCustomer\nUNION ALL\nSELECT 'DimProduct',      COUNT(*) FROM dbo.DimProduct\nUNION ALL\nSELECT 'FactSales',       COUNT(*) FROM dbo.FactSales\nUNION ALL\nSELECT 'FactSalesDetail', COUNT(*) FROM dbo.FactSalesDetail\nUNION ALL\nSELECT 'FactAPIActivity', COUNT(*) FROM dbo.FactAPIActivity;",
+			"metadata": {
+				"language": "sql"
+			},
+			"currentConnection": {
+				"databaseName": "GoldDB",
+				"poolName": "Built-in"
+			},
+			"resultLimit": 5000
+		},
+		"type": "SqlQuery"
+	}
+}

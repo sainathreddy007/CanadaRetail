@@ -1,0 +1,117 @@
+{
+	"name": "NB_Silver_ProductCategory",
+	"properties": {
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "SparkRetail",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"runAsWorkspaceSystemIdentity": false,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "24274073-46cd-41ec-8faa-09dc2b301283"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/cef8b944-822e-420e-83e1-cc613caba2e9/resourceGroups/rg-canadaretail/providers/Microsoft.Synapse/workspaces/synapse-canadaretail/bigDataPools/SparkRetail",
+				"name": "SparkRetail",
+				"type": "Spark",
+				"endpoint": "https://synapse-canadaretail.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/SparkRetail",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net",
+					"authHeader": null
+				},
+				"sparkVersion": "3.5",
+				"nodeCount": 10,
+				"cores": 4,
+				"memory": 28,
+				"extraHeader": null
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"source": [
+					"from pyspark.sql import functions as F\n",
+					"\n",
+					"STORAGE_ACCOUNT = \"canadaretaillake\"\n",
+					"BRONZE   = f\"abfss://bronze@{STORAGE_ACCOUNT}.dfs.core.windows.net/ProductCategory/\"\n",
+					"SILVER   = f\"abfss://silver@{STORAGE_ACCOUNT}.dfs.core.windows.net/ProductCategory/\"\n",
+					"REJECTED = f\"abfss://silver@{STORAGE_ACCOUNT}.dfs.core.windows.net/rejected/ProductCategory/\""
+				],
+				"execution_count": 15
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Read from Bronze\n",
+					"df = spark.read.option(\"header\",\"true\").option(\"inferSchema\",\"true\") \\\n",
+					"    .csv(BRONZE, recursiveFileLookup=True)\n",
+					"print(f\"Bronze row count: {df.count()}\")"
+				],
+				"execution_count": 9
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# PK null and zero check\n",
+					"df_rejected = df.filter(F.col(\"CategoryID\").isNull() | (F.col(\"CategoryID\") == 0))\n",
+					"df = df.filter(F.col(\"CategoryID\").isNotNull() & (F.col(\"CategoryID\") != 0))"
+				],
+				"execution_count": 10
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Deduplicate\n",
+					"df = df.dropDuplicates([\"CategoryID\"])"
+				],
+				"execution_count": 11
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Standardise name\n",
+					"df = df.withColumn(\"CategoryName\", F.initcap(F.trim(F.col(\"CategoryName\"))))"
+				],
+				"execution_count": 12
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Write rejected\n",
+					"if df_rejected.count() > 0:\n",
+					"    df_rejected.write.format(\"delta\").mode(\"append\").save(REJECTED)\n",
+					"    print(f\"Rejected rows: {df_rejected.count()}\")"
+				],
+				"execution_count": 13
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Write Silver Delta\n",
+					"df.write.format(\"delta\").mode(\"overwrite\").save(SILVER)\n",
+					"print(f\"Silver ProductCategory complete: {df.count()} rows\")"
+				],
+				"execution_count": 14
+			}
+		]
+	}
+}

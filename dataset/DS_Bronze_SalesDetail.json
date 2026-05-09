@@ -1,0 +1,28 @@
+{
+	"name": "DS_Bronze_SalesDetail",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_ADLS_RetailLake",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "DelimitedText",
+		"typeProperties": {
+			"location": {
+				"type": "AzureBlobFSLocation",
+				"fileName": "SalesDetail.csv",
+				"folderPath": {
+					"value": "SalesDetail/@{variables('runDate')}",
+					"type": "Expression"
+				},
+				"fileSystem": "bronze"
+			},
+			"columnDelimiter": ",",
+			"escapeChar": "\\",
+			"firstRowAsHeader": true,
+			"quoteChar": "\""
+		},
+		"schema": []
+	},
+	"type": "Microsoft.Synapse/workspaces/datasets"
+}

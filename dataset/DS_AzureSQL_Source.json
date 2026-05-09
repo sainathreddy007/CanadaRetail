@@ -1,0 +1,13 @@
+{
+	"name": "DS_AzureSQL_Source",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_AzureSQL_RetailDB",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "AzureSqlTable",
+		"schema": []
+	},
+	"type": "Microsoft.Synapse/workspaces/datasets"
+}

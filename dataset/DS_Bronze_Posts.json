@@ -1,0 +1,21 @@
+{
+	"name": "DS_Bronze_Posts",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_ADLS_RetailLake",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "Json",
+		"typeProperties": {
+			"location": {
+				"type": "AzureBlobFSLocation",
+				"fileName": "posts.json",
+				"folderPath": "api/posts",
+				"fileSystem": "bronze"
+			}
+		},
+		"schema": {}
+	},
+	"type": "Microsoft.Synapse/workspaces/datasets"
+}

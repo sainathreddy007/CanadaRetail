@@ -1,0 +1,76 @@
+{
+	"name": "NB_Silver_Maintenance",
+	"properties": {
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "SparkRetail",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"runAsWorkspaceSystemIdentity": false,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "756ce5a0-555e-4127-8266-34e0d2d1a15c"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/cef8b944-822e-420e-83e1-cc613caba2e9/resourceGroups/rg-canadaretail/providers/Microsoft.Synapse/workspaces/synapse-canadaretail/bigDataPools/SparkRetail",
+				"name": "SparkRetail",
+				"type": "Spark",
+				"endpoint": "https://synapse-canadaretail.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/SparkRetail",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net",
+					"authHeader": null
+				},
+				"sparkVersion": "3.5",
+				"nodeCount": 10,
+				"cores": 4,
+				"memory": 28,
+				"extraHeader": null
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"source": [
+					"from delta.tables import DeltaTable\n",
+					"\n",
+					"STORAGE_ACCOUNT = \"canadaretaillake\"\n",
+					"\n",
+					"silver_tables = [\n",
+					"    \"ProductCategory\", \"Customer\", \"Product\",\n",
+					"    \"Sales\", \"SalesDetail\",\n",
+					"    \"api/posts\", \"api/comments\", \"api/users\"\n",
+					"]\n",
+					"\n",
+					"for table in silver_tables:\n",
+					"    path = f\"abfss://silver@{STORAGE_ACCOUNT}.dfs.core.windows.net/{table}/\"\n",
+					"    try:\n",
+					"        dt = DeltaTable.forPath(spark, path)\n",
+					"        dt.optimize().executeCompaction()\n",
+					"        dt.vacuum(retentionHours=168)\n",
+					"        print(f\"Maintained: {table}\")\n",
+					"    except Exception as e:\n",
+					"        print(f\"Skipped {table}: {e}\")"
+				],
+				"execution_count": 1
+			}
+		]
+	}
+}

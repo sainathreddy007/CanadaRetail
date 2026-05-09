@@ -1,0 +1,17 @@
+{
+	"name": "Create dimension and fact views",
+	"properties": {
+		"content": {
+			"query": "-- DimProductCategory\nCREATE VIEW dbo.DimProductCategory AS\nSELECT *\nFROM OPENROWSET(\n    BULK 'ProductCategory/',\n    DATA_SOURCE = 'SilverDelta',\n    FORMAT = 'DELTA'\n) AS r;\n\n--DimCustomer\nCREATE VIEW dbo.DimCustomer AS\nSELECT *\nFROM OPENROWSET(\n    BULK 'Customer/',\n    DATA_SOURCE = 'SilverDelta',\n    FORMAT = 'DELTA'\n) AS r;\n\n--DimProduct\nCREATE VIEW dbo.DimProduct AS\nSELECT *\nFROM OPENROWSET(\n    BULK 'Product/',\n    DATA_SOURCE = 'SilverDelta',\n    FORMAT = 'DELTA'\n) AS r\nWHERE IsCurrent = 1;\n\n--FactSales\nCREATE VIEW dbo.FactSales AS\nSELECT *\nFROM OPENROWSET(\n    BULK 'Sales/',\n    DATA_SOURCE = 'SilverDelta',\n    FORMAT = 'DELTA'\n) AS r;\n\n--FactSalesDetail\nCREATE VIEW dbo.FactSalesDetail AS\nSELECT *\nFROM OPENROWSET(\n    BULK 'SalesDetail/',\n    DATA_SOURCE = 'SilverDelta',\n    FORMAT = 'DELTA'\n) AS r;\n\n--FactAPIActivity\nCREATE VIEW dbo.FactAPIActivity AS\nSELECT\n    p.id        AS PostID,\n    p.userId    AS UserID,\n    p.title     AS PostTitle,\n    p.body      AS PostBody,\n    u.name      AS UserName,\n    u.email     AS UserEmail,\n    u.city      AS UserCity,\n    u.company   AS UserCompany\nFROM OPENROWSET(\n    BULK 'api/posts/',\n    DATA_SOURCE = 'SilverDelta',\n    FORMAT = 'DELTA'\n) AS p\nJOIN OPENROWSET(\n    BULK 'api/users/',\n    DATA_SOURCE = 'SilverDelta',\n    FORMAT = 'DELTA'\n) AS u ON p.userId = u.id;",
+			"metadata": {
+				"language": "sql"
+			},
+			"currentConnection": {
+				"databaseName": "GoldDB",
+				"poolName": "Built-in"
+			},
+			"resultLimit": 5000
+		},
+		"type": "SqlQuery"
+	}
+}

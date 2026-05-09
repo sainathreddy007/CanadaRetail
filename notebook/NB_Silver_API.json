@@ -1,0 +1,104 @@
+{
+	"name": "NB_Silver_API",
+	"properties": {
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "SparkRetail",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"runAsWorkspaceSystemIdentity": false,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "10d94492-2981-44de-8f21-6bc78475b2f7"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/cef8b944-822e-420e-83e1-cc613caba2e9/resourceGroups/rg-canadaretail/providers/Microsoft.Synapse/workspaces/synapse-canadaretail/bigDataPools/SparkRetail",
+				"name": "SparkRetail",
+				"type": "Spark",
+				"endpoint": "https://synapse-canadaretail.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/SparkRetail",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net",
+					"authHeader": null
+				},
+				"sparkVersion": "3.5",
+				"nodeCount": 10,
+				"cores": 4,
+				"memory": 28,
+				"extraHeader": null
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"source": [
+					"from pyspark.sql import functions as F\n",
+					"\n",
+					"STORAGE_ACCOUNT = \"canadaretaillake\"\n",
+					"BRONZE_API = f\"abfss://bronze@{STORAGE_ACCOUNT}.dfs.core.windows.net/api/\"\n",
+					"SILVER_API = f\"abfss://silver@{STORAGE_ACCOUNT}.dfs.core.windows.net/api/\""
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Posts — multiLine=True because file is one JSON array on single line\n",
+					"posts = spark.read.option(\"multiLine\",\"true\").json(BRONZE_API + \"posts/\")\n",
+					"posts = posts.filter(F.col(\"id\").isNotNull()).dropDuplicates([\"id\"])\n",
+					"posts.write.format(\"delta\").mode(\"overwrite\").save(SILVER_API + \"posts/\")\n",
+					"print(f\"Posts: {posts.count()} rows\")"
+				],
+				"execution_count": 2
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Comments\n",
+					"comments = spark.read.option(\"multiLine\",\"true\").json(BRONZE_API + \"comments/\")\n",
+					"comments = comments.filter(F.col(\"id\").isNotNull()).dropDuplicates([\"id\"])\n",
+					"comments.write.format(\"delta\").mode(\"overwrite\").save(SILVER_API + \"comments/\")\n",
+					"print(f\"Comments: {comments.count()} rows\")"
+				],
+				"execution_count": 3
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Users — flatten nested fields\n",
+					"users = spark.read.option(\"multiLine\",\"true\").json(BRONZE_API + \"users/\")\n",
+					"users = users \\\n",
+					"    .withColumn(\"street\",  F.col(\"address.street\")) \\\n",
+					"    .withColumn(\"city\",    F.col(\"address.city\")) \\\n",
+					"    .withColumn(\"lat\",     F.col(\"address.geo.lat\")) \\\n",
+					"    .withColumn(\"lng\",     F.col(\"address.geo.lng\")) \\\n",
+					"    .withColumn(\"company\", F.col(\"company.name\")) \\\n",
+					"    .drop(\"address\")\n",
+					"users = users.filter(F.col(\"id\").isNotNull()).dropDuplicates([\"id\"])\n",
+					"users.write.format(\"delta\").mode(\"overwrite\").save(SILVER_API + \"users/\")\n",
+					"print(f\"Users: {users.count()} rows\")\n",
+					"\n",
+					"print(\"Silver API complete\")"
+				],
+				"execution_count": 4
+			}
+		]
+	}
+}

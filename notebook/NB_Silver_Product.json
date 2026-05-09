@@ -1,0 +1,142 @@
+{
+	"name": "NB_Silver_Product",
+	"properties": {
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "SparkRetail",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"runAsWorkspaceSystemIdentity": false,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "d829a439-a03a-4f58-b1e8-a523eba1e231"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/cef8b944-822e-420e-83e1-cc613caba2e9/resourceGroups/rg-canadaretail/providers/Microsoft.Synapse/workspaces/synapse-canadaretail/bigDataPools/SparkRetail",
+				"name": "SparkRetail",
+				"type": "Spark",
+				"endpoint": "https://synapse-canadaretail.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/SparkRetail",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net",
+					"authHeader": null
+				},
+				"sparkVersion": "3.5",
+				"nodeCount": 10,
+				"cores": 4,
+				"memory": 28,
+				"extraHeader": null
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"source": [
+					"from pyspark.sql import functions as F\n",
+					"from delta.tables import DeltaTable\n",
+					"\n",
+					"STORAGE_ACCOUNT = \"canadaretaillake\"\n",
+					"BRONZE   = f\"abfss://bronze@{STORAGE_ACCOUNT}.dfs.core.windows.net/Product/\"\n",
+					"SILVER   = f\"abfss://silver@{STORAGE_ACCOUNT}.dfs.core.windows.net/Product/\"\n",
+					"REJECTED = f\"abfss://silver@{STORAGE_ACCOUNT}.dfs.core.windows.net/rejected/Product/\""
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df = spark.read.option(\"header\",\"true\").option(\"inferSchema\",\"true\") \\\n",
+					"    .csv(BRONZE, recursiveFileLookup=True)\n",
+					"print(f\"Bronze row count: {df.count()}\")"
+				],
+				"execution_count": 2
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# PK checks\n",
+					"df_rejected = df.filter(F.col(\"ProductID\").isNull() | (F.col(\"ProductID\") == 0))\n",
+					"df = df.filter(F.col(\"ProductID\").isNotNull() & (F.col(\"ProductID\") != 0))\n",
+					"df = df.dropDuplicates([\"ProductID\"])\n",
+					""
+				],
+				"execution_count": 3
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# String trim\n",
+					"df = df.withColumn(\"ProductName\", F.trim(F.col(\"ProductName\")))"
+				],
+				"execution_count": 4
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Date standardisation\n",
+					"df = df.withColumn(\"EffectiveStartDate\",\n",
+					"    F.coalesce(\n",
+					"        F.to_date(F.col(\"EffectiveStartDate\"), \"yyyy-MM-dd\"),\n",
+					"        F.to_date(F.col(\"EffectiveStartDate\"), \"dd/MM/yyyy\")\n",
+					"    ))"
+				],
+				"execution_count": 5
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Negative price check\n",
+					"df_neg = df.filter(F.col(\"UnitPrice\") <= 0)\n",
+					"df = df.filter(F.col(\"UnitPrice\") > 0)\n",
+					"df_rejected = df_rejected.union(df_neg)\n",
+					"\n",
+					"if df_rejected.count() > 0:\n",
+					"    df_rejected.write.format(\"delta\").mode(\"append\").save(REJECTED)\n",
+					"    print(f\"Rejected rows: {df_rejected.count()}\")"
+				],
+				"execution_count": 6
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# SCD Type 2\n",
+					"df = df.withColumn(\"IsCurrent\", F.lit(1)) \\\n",
+					"       .withColumn(\"EffectiveEndDate\", F.lit(None).cast(\"date\"))\n",
+					"\n",
+					"if DeltaTable.isDeltaTable(spark, SILVER):\n",
+					"    deltaTable = DeltaTable.forPath(spark, SILVER)\n",
+					"    deltaTable.alias(\"old\").merge(\n",
+					"        df.alias(\"new\"),\n",
+					"        \"old.ProductID = new.ProductID AND old.IsCurrent = 1\"\n",
+					"    ).whenMatchedUpdate(\n",
+					"        condition=\"old.UnitPrice != new.UnitPrice OR old.CostPrice != new.CostPrice\",\n",
+					"        set={\"IsCurrent\":\"0\",\"EffectiveEndDate\":\"current_date()\"}\n",
+					"    ).execute()\n",
+					"    df.write.format(\"delta\").mode(\"append\").save(SILVER)\n",
+					"else:\n",
+					"    df.write.format(\"delta\").mode(\"overwrite\").save(SILVER)\n",
+					"\n",
+					"print(f\"Silver Product complete\")"
+				],
+				"execution_count": 7
+			}
+		]
+	}
+}

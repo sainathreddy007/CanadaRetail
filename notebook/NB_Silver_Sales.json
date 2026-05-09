@@ -1,0 +1,123 @@
+{
+	"name": "NB_Silver_Sales",
+	"properties": {
+		"nbformat": 4,
+		"nbformat_minor": 2,
+		"bigDataPool": {
+			"referenceName": "SparkRetail",
+			"type": "BigDataPoolReference"
+		},
+		"sessionProperties": {
+			"driverMemory": "28g",
+			"driverCores": 4,
+			"executorMemory": "28g",
+			"executorCores": 4,
+			"numExecutors": 2,
+			"runAsWorkspaceSystemIdentity": false,
+			"conf": {
+				"spark.dynamicAllocation.enabled": "false",
+				"spark.dynamicAllocation.minExecutors": "2",
+				"spark.dynamicAllocation.maxExecutors": "2",
+				"spark.autotune.trackingId": "dde6ec42-4279-4c8e-b75e-13cc4c1f1d71"
+			}
+		},
+		"metadata": {
+			"saveOutput": true,
+			"enableDebugMode": false,
+			"language_info": {
+				"name": "python"
+			},
+			"a365ComputeOptions": {
+				"id": "/subscriptions/cef8b944-822e-420e-83e1-cc613caba2e9/resourceGroups/rg-canadaretail/providers/Microsoft.Synapse/workspaces/synapse-canadaretail/bigDataPools/SparkRetail",
+				"name": "SparkRetail",
+				"type": "Spark",
+				"endpoint": "https://synapse-canadaretail.dev.azuresynapse.net/livyApi/versions/2019-11-01-preview/sparkPools/SparkRetail",
+				"auth": {
+					"type": "AAD",
+					"authResource": "https://dev.azuresynapse.net",
+					"authHeader": null
+				},
+				"sparkVersion": "3.5",
+				"nodeCount": 10,
+				"cores": 4,
+				"memory": 28,
+				"extraHeader": null
+			},
+			"sessionKeepAliveTimeout": 30
+		},
+		"cells": [
+			{
+				"cell_type": "code",
+				"source": [
+					"from pyspark.sql import functions as F\n",
+					"\n",
+					"STORAGE_ACCOUNT = \"canadaretaillake\"\n",
+					"BRONZE   = f\"abfss://bronze@{STORAGE_ACCOUNT}.dfs.core.windows.net/Sales/\"\n",
+					"SILVER   = f\"abfss://silver@{STORAGE_ACCOUNT}.dfs.core.windows.net/Sales/\"\n",
+					"REJECTED = f\"abfss://silver@{STORAGE_ACCOUNT}.dfs.core.windows.net/rejected/Sales/\"\n",
+					"CUST_SIL = f\"abfss://silver@{STORAGE_ACCOUNT}.dfs.core.windows.net/Customer/\""
+				],
+				"execution_count": 1
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"df = spark.read.option(\"header\",\"true\").option(\"inferSchema\",\"true\") \\\n",
+					"    .csv(BRONZE, recursiveFileLookup=True)\n",
+					"print(f\"Bronze row count: {df.count()}\")"
+				],
+				"execution_count": 2
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# PK checks\n",
+					"df_rejected = df.filter(F.col(\"SalesOrderID\").isNull() | (F.col(\"SalesOrderID\") == 0))\n",
+					"df = df.filter(F.col(\"SalesOrderID\").isNotNull() & (F.col(\"SalesOrderID\") != 0))\n",
+					"df = df.dropDuplicates([\"SalesOrderID\"])"
+				],
+				"execution_count": 3
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# Null OrderDate\n",
+					"df_null_date = df.filter(F.col(\"OrderDate\").isNull())\n",
+					"df = df.filter(F.col(\"OrderDate\").isNotNull())\n",
+					"df_rejected = df_rejected.union(df_null_date)"
+				],
+				"execution_count": 4
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# ShipDate >= OrderDate\n",
+					"df_bad_date = df.filter(\n",
+					"    F.col(\"ShipDate\").isNotNull() & (F.col(\"ShipDate\") < F.col(\"OrderDate\")))\n",
+					"df = df.filter(\n",
+					"    F.col(\"ShipDate\").isNull() | (F.col(\"ShipDate\") >= F.col(\"OrderDate\")))\n",
+					"df_rejected = df_rejected.union(df_bad_date)"
+				],
+				"execution_count": 5
+			},
+			{
+				"cell_type": "code",
+				"source": [
+					"# FK check against Silver Customer\n",
+					"valid_customers = spark.read.format(\"delta\").load(CUST_SIL).select(\"CustomerID\")\n",
+					"df_orphan = df.join(valid_customers, \"CustomerID\", \"left_anti\")\n",
+					"df = df.join(valid_customers, \"CustomerID\", \"inner\")\n",
+					"df_rejected = df_rejected.union(df_orphan)\n",
+					"\n",
+					"if df_rejected.count() > 0:\n",
+					"    df_rejected.write.format(\"delta\").mode(\"append\").save(REJECTED)\n",
+					"    print(f\"Rejected rows: {df_rejected.count()}\")\n",
+					"\n",
+					"df.write.format(\"delta\").mode(\"overwrite\").save(SILVER)\n",
+					"print(f\"Silver Sales complete: {df.count()} rows\")"
+				],
+				"execution_count": 6
+			}
+		]
+	}
+}

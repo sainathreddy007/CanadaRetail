@@ -1,0 +1,16 @@
+{
+	"name": "DS_REST_Users",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_REST_JSONPlaceholder",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "RestResource",
+		"typeProperties": {
+			"relativeUrl": "/users"
+		},
+		"schema": []
+	},
+	"type": "Microsoft.Synapse/workspaces/datasets"
+}
